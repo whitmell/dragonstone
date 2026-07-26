@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createLogger } from '../src/logger.js';
@@ -16,6 +16,8 @@ interface FixtureOpts {
   revertToMonth?: string | null;
   revertAfterMs?: number;
   acceptDelayMs?: number;
+  monthApplyDelayMs?: number;
+  ignoreMonthClicks?: boolean;
 }
 
 let browser: Browser;
@@ -35,6 +37,17 @@ async function toCalendar(p: Page): Promise<void> {
   await sel.dismissCookieBanner(p, silentLog, 20);
   await sel.nextButton(sel.booklyRoot(p)).click();
   await sel.monthToggle(sel.booklyRoot(p)).waitFor({ state: 'visible' });
+}
+
+/**
+ * Picks a month the way the real flow does: open, click, then wait for the
+ * calendar to actually apply it. The widget renders asynchronously, so reading
+ * the header straight after the click sees the year view, not the month.
+ */
+async function selectMonth(root: Locator, month: 'Aug' | 'Sep' | 'Oct', settleMs = 3_000): Promise<void> {
+  await sel.openMonthPicker(root);
+  await sel.clickMonth(root, month);
+  await sel.waitForMonthHeader(root, `${month} 2026`, settleMs);
 }
 
 beforeAll(async () => {
@@ -180,9 +193,40 @@ describe('readMonthHeader / openMonthPicker / clickMonth', () => {
     page = await openFixture({ startMonth: 'Sep' });
     await toCalendar(page);
     const root = sel.booklyRoot(page);
+    await selectMonth(root, 'Aug');
+    expect(await sel.readMonthHeader(root)).toBe('Aug 2026');
+  });
+
+  it('waits through a slow month render instead of calling it a revert', async () => {
+    page = await openFixture({ startMonth: 'Sep', monthApplyDelayMs: 1_500 });
+    await toCalendar(page);
+    const root = sel.booklyRoot(page);
     await sel.openMonthPicker(root);
     await sel.clickMonth(root, 'Aug');
+    // Header is still the year view at this instant.
+    expect(await sel.readMonthHeader(root)).toBe('2026');
+    await sel.waitForMonthHeader(root, 'Aug 2026', 5_000);
     expect(await sel.readMonthHeader(root)).toBe('Aug 2026');
+  });
+
+  it('raises SelectorError, not a revert, when the header never becomes a month', async () => {
+    page = await openFixture({ startMonth: 'Sep', ignoreMonthClicks: true });
+    await toCalendar(page);
+    const root = sel.booklyRoot(page);
+    await sel.openMonthPicker(root);
+    await sel.clickMonth(root, 'Aug');
+    await expect(sel.waitForMonthHeader(root, 'Aug 2026', 800)).rejects.toThrow(sel.SelectorError);
+  });
+
+  it('reports a revert when the calendar settles on a different month', async () => {
+    page = await openFixture({ startMonth: 'Sep', revertToMonth: 'Sep', revertAfterMs: 100 });
+    await toCalendar(page);
+    const root = sel.booklyRoot(page);
+    await sel.openMonthPicker(root);
+    await sel.clickMonth(root, 'Oct');
+    await expect(sel.waitForMonthHeader(root, 'Oct 2026', 2_000)).rejects.toThrow(
+      sel.MonthRevertedError,
+    );
   });
 
   it('refuses to click a month that is disabled', async () => {
@@ -213,8 +257,7 @@ describe('holdMonth — the anti-revert guard', () => {
     page = await openFixture({ startMonth: 'Sep' });
     await toCalendar(page);
     const root = sel.booklyRoot(page);
-    await sel.openMonthPicker(root);
-    await sel.clickMonth(root, 'Aug');
+    await selectMonth(root, 'Aug');
     await expect(sel.holdMonth(root, 'Aug 2026', 1500)).resolves.toBeUndefined();
   });
 
@@ -222,17 +265,15 @@ describe('holdMonth — the anti-revert guard', () => {
     page = await openFixture({ startMonth: 'Sep', revertToMonth: 'Sep', revertAfterMs: 800 });
     await toCalendar(page);
     const root = sel.booklyRoot(page);
-    await sel.openMonthPicker(root);
-    await sel.clickMonth(root, 'Aug');
+    await selectMonth(root, 'Aug');
     await expect(sel.holdMonth(root, 'Aug 2026', 3000)).rejects.toThrow(sel.MonthRevertedError);
   });
 
   it('names both the expected and the actual month in the error', async () => {
-    page = await openFixture({ startMonth: 'Sep', revertToMonth: 'Sep', revertAfterMs: 500 });
+    page = await openFixture({ startMonth: 'Sep', revertToMonth: 'Sep', revertAfterMs: 900 });
     await toCalendar(page);
     const root = sel.booklyRoot(page);
-    await sel.openMonthPicker(root);
-    await sel.clickMonth(root, 'Aug');
+    await selectMonth(root, 'Aug');
     await expect(sel.holdMonth(root, 'Aug 2026', 2500)).rejects.toThrow(/Aug 2026[\s\S]*Sep 2026/);
   });
 
@@ -240,8 +281,7 @@ describe('holdMonth — the anti-revert guard', () => {
     page = await openFixture({ startMonth: 'Sep', revertToMonth: 'Sep', revertAfterMs: 1500 });
     await toCalendar(page);
     const root = sel.booklyRoot(page);
-    await sel.openMonthPicker(root);
-    await sel.clickMonth(root, 'Aug');
+    await selectMonth(root, 'Aug');
     await expect(sel.holdMonth(root, 'Aug 2026', 300)).resolves.toBeUndefined();
     await expect(sel.holdMonth(root, 'Aug 2026', 2500)).rejects.toThrow(sel.MonthRevertedError);
   });
