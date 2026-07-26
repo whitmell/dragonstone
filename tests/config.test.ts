@@ -40,8 +40,11 @@ describe('loadConfig', () => {
     expect(cfg.jitterSeconds).toBe(0);
     expect(cfg.failureAlertThreshold).toBe(3);
     expect(cfg.cookieWaitMs).toBe(5000);
-    expect(cfg.navigationTimeoutMs).toBe(45_000);
-    expect(cfg.monthLockHoldMs).toBe(5000);
+    expect(cfg.navigationTimeoutMs).toBe(60_000);
+    expect(cfg.monthSettleMs).toBe(8000);
+    // Must stay well above the ~3s revert measured on the live site.
+    expect(cfg.monthLockHoldMs).toBe(8000);
+    expect(cfg.monthLockHoldMs).toBeGreaterThan(4000);
     expect(cfg.ntfy.server).toBe('https://ntfy.sh');
     expect(cfg.ntfy.priority).toBe('high');
   });

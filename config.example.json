@@ -8,9 +8,10 @@
   "intervalSeconds": 900,
   "jitterSeconds": 120,
   "headless": true,
-  "navigationTimeoutMs": 45000,
+  "navigationTimeoutMs": 60000,
   "cookieWaitMs": 5000,
-  "monthLockHoldMs": 5000,
+  "monthSettleMs": 8000,
+  "monthLockHoldMs": 8000,
   "failureAlertThreshold": 3,
   "ntfy": {
     "server": "https://ntfy.sh",

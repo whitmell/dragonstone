@@ -30,14 +30,20 @@ export const ConfigSchema = z.object({
   intervalSeconds: z.number().int().min(60),
   jitterSeconds: z.number().int().min(0).default(0),
   headless: z.boolean().default(true),
-  navigationTimeoutMs: z.number().int().positive().default(45_000),
+  navigationTimeoutMs: z.number().int().positive().default(60_000),
   /** Settle time after accepting the consent banner ("WAIT 5s" in xpath.txt). */
   cookieWaitMs: z.number().int().min(0).default(5_000),
   /**
-   * How long the month header must continuously read the target month before the
-   * grid is trusted. Must exceed the widget's revert delay (~3000 ms measured).
+   * How long to let the calendar apply the month we clicked before judging it.
+   * Guards against mistaking a slow widget for an instant revert.
    */
-  monthLockHoldMs: z.number().int().min(0).default(5_000),
+  monthSettleMs: z.number().int().min(0).default(8_000),
+  /**
+   * How long the month header must then continuously read the target month before
+   * the grid is trusted. Must comfortably exceed the widget's revert delay
+   * (measured at ~2.8-3.2 s on the live site).
+   */
+  monthLockHoldMs: z.number().int().min(0).default(8_000),
   failureAlertThreshold: z.number().int().min(1).default(3),
   ntfy: NtfySchema,
 });

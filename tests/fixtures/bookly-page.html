@@ -80,6 +80,10 @@
         // Reproduces the live widget snapping back to another month.
         var revertToMonth = F.revertToMonth || null;
         var revertAfterMs = F.revertAfterMs || 3000;
+        // How long the widget takes to apply a clicked month (slow render).
+        var monthApplyDelayMs = F.monthApplyDelayMs || 0;
+        // Simulates a click that never registers: header stays on the year view.
+        var ignoreMonthClicks = F.ignoreMonthClicks || false;
 
         var toggle = document.querySelector('.bookly-calendar-middle-button-mark');
         var picker = document.getElementById('month-picker');
@@ -124,11 +128,14 @@
             d.setAttribute('tabindex', '0');
             d.addEventListener('click', function () {
               picker.style.display = 'none';
-              renderMonth(m);
-              if (revertToMonth && m !== revertToMonth) {
-                clearTimeout(revertTimer);
-                revertTimer = setTimeout(function () { renderMonth(revertToMonth); }, revertAfterMs);
-              }
+              if (ignoreMonthClicks) return;
+              setTimeout(function () {
+                renderMonth(m);
+                if (revertToMonth && m !== revertToMonth) {
+                  clearTimeout(revertTimer);
+                  revertTimer = setTimeout(function () { renderMonth(revertToMonth); }, revertAfterMs);
+                }
+              }, monthApplyDelayMs);
             });
           }
           d.innerHTML = '<span>' + m + '</span>';

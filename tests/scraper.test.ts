@@ -28,6 +28,7 @@ const CFG: Config = {
   headless: true,
   navigationTimeoutMs: 15_000,
   cookieWaitMs: 20,
+  monthSettleMs: 3_000,
   monthLockHoldMs: 1_000,
   failureAlertThreshold: 3,
   ntfy: { server: 'https://ntfy.sh', topic: 'dragonstone-alerts', priority: 'high' },
@@ -40,6 +41,8 @@ interface FixtureOpts {
   nextDelayMs?: number;
   revertToMonth?: string | null;
   revertAfterMs?: number;
+  monthApplyDelayMs?: number;
+  ignoreMonthClicks?: boolean;
 }
 
 let browser: Browser;
@@ -195,6 +198,26 @@ describe('runBookingFlow — month-not-open is a normal outcome', () => {
       }
     },
   );
+});
+
+describe('runBookingFlow — settle phase', () => {
+  it('tolerates a widget that applies the month slowly', async () => {
+    // Without a settle phase the first header read would still say "2026" and
+    // the flow would wrongly conclude the month reverted.
+    page = await openFixture({ startMonth: 'Sep', availableDays: [14, 16], monthApplyDelayMs: 2_000 });
+    const cells = parseDayCells(expectCalendar(await runBookingFlow(page, CFG, silentLog)));
+    expect(cells).toHaveLength(31);
+    expect(findAvailableWantedDays(cells, CFG.days)).toEqual([14, 16]);
+  });
+
+  it('throws rather than reporting "not open" when the click never registers', async () => {
+    // Header stays on the year view. That is broken automation, not a full
+    // month — it must stay loud instead of masquerading as "no availability".
+    page = await openFixture({ startMonth: 'Sep', ignoreMonthClicks: true });
+    await expect(runBookingFlow(page, { ...CFG, monthSettleMs: 1_000 }, silentLog)).rejects.toThrow(
+      /never became a month view/,
+    );
+  });
 });
 
 describe('runBookingFlow — genuine failures still throw', () => {

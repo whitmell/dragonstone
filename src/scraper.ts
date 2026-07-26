@@ -58,10 +58,12 @@ export async function runBookingFlow(page: Page, cfg: Config, log: Logger): Prom
     throw err;
   }
 
-  // The widget shows the chosen month for ~3 s then snaps back when it has no
-  // slots. Holding the header past that window is how we tell the two apart —
-  // and it returns the moment a revert is seen, so this poll ends right there.
+  // Let the widget actually apply the month first, so a slow render is not
+  // mistaken for a revert. Then hold: the widget shows a slotless month for
+  // ~3 s before snapping back, and holding past that is how we tell the two
+  // apart. Both return the moment a revert is seen, so this poll ends there.
   try {
+    await sel.waitForMonthHeader(root, expectedHeader, cfg.monthSettleMs);
     await sel.holdMonth(root, expectedHeader, cfg.monthLockHoldMs);
   } catch (err) {
     if (err instanceof sel.MonthRevertedError) {

@@ -174,6 +174,47 @@ export async function clickMonth(root: Locator, month: MonthAbbrev): Promise<voi
   await entry.click();
 }
 
+/** e.g. "Sep 2026". The year-only view ("2026") deliberately does not match. */
+const MONTH_HEADER_RE = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{4}$/;
+
+export function looksLikeMonthHeader(text: string): boolean {
+  return MONTH_HEADER_RE.test(text.trim());
+}
+
+/**
+ * Wait for the calendar to actually apply the month we clicked, before judging
+ * whether it sticks. Without this, a widget that is merely slow would be
+ * misread as an instant revert.
+ *
+ * Distinguishes two very different endings:
+ *  - settled on some other month  -> MonthRevertedError (no slots; normal)
+ *  - never became a month view at all -> SelectorError (the click did not take;
+ *    genuine breakage, and must stay loud rather than look like "no slots")
+ */
+export async function waitForMonthHeader(
+  root: Locator,
+  expectedHeader: string,
+  timeoutMs: number,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let actual = '';
+  for (;;) {
+    actual = await readMonthHeader(root);
+    if (actual === expectedHeader) return;
+    if (Date.now() >= deadline) break;
+    await root.page().waitForTimeout(200);
+  }
+
+  if (looksLikeMonthHeader(actual)) {
+    throw new MonthRevertedError(
+      `Calendar never settled on "${expectedHeader}" — it reads "${actual}". The widget reverts when the requested month has no bookable slots.`,
+    );
+  }
+  throw new SelectorError(
+    `Calendar header never became a month view after selecting "${expectedHeader}"; it still reads "${actual}". The month click probably did not register.`,
+  );
+}
+
 /**
  * The live widget displays the selected month for ~3 s and then reverts when that
  * month has no bookable slots, so a short wait proves nothing. Poll the header for
