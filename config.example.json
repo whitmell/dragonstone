@@ -2,9 +2,13 @@
   "url": "https://public.tiketa.eus/gaztelugatxe/?lang=en",
   "ticketType": "Individual",
   "numberOfTickets": 2,
-  "month": "Aug",
+  "month": "Oct",
   "year": 2026,
-  "days": [14, 15, 16],
+  "days": [
+    14,
+    15,
+    16
+  ],
   "intervalSeconds": 900,
   "jitterSeconds": 120,
   "headless": true,
@@ -15,7 +19,7 @@
   "failureAlertThreshold": 3,
   "ntfy": {
     "server": "https://ntfy.sh",
-    "topic": "dragonstone-alerts",
+    "topic": "gazt-avail-alerts",
     "priority": "high"
   }
 }
