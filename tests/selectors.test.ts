@@ -15,6 +15,7 @@ interface FixtureOpts {
   nextDelayMs?: number;
   revertToMonth?: string | null;
   revertAfterMs?: number;
+  acceptDelayMs?: number;
 }
 
 let browser: Browser;
@@ -73,6 +74,28 @@ describe('dismissCookieBanner', () => {
     page = await openFixture();
     await page.evaluate(() => document.getElementById('cmplz-cookiebanner-container')?.remove());
     expect(await sel.dismissCookieBanner(page, silentLog, 20)).toBe(false);
+  });
+
+  it('waits for an accept button that renders after the banner (live-site regression)', async () => {
+    // The container carries cmplz-show immediately but the button appears 1.2s
+    // later. A count()-based lookup saw zero buttons and threw on the real site.
+    page = await openFixture({ acceptDelayMs: 1_200 });
+    expect(await page.locator('.cmplz-accept').count()).toBe(0);
+    expect(await sel.dismissCookieBanner(page, silentLog, 20)).toBe(true);
+    expect(await page.locator('#cmplz-cookiebanner-container .cmplz-show').count()).toBe(0);
+  });
+
+  it('finds the accept button by Complianz class, not by button order', async () => {
+    page = await openFixture();
+    // Put a decoy first so a positional lookup would pick the wrong control.
+    await page.evaluate(() => {
+      const parent = document.querySelector('.cmplz-accept')!.parentNode!;
+      const decoy = document.createElement('button');
+      decoy.textContent = 'Something else';
+      parent.insertBefore(decoy, parent.firstChild);
+    });
+    expect(await sel.dismissCookieBanner(page, silentLog, 20)).toBe(true);
+    expect(await page.locator('#cmplz-cookiebanner-container .cmplz-show').count()).toBe(0);
   });
 });
 

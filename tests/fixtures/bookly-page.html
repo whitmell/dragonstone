@@ -14,8 +14,10 @@
         <div class="details"></div>
         <div class="spacer"></div>
         <div class="buttons">
-          <button type="button" id="cmplz-accept">Accept</button>
-          <button type="button" id="cmplz-prefs">View preferences</button>
+          <!-- Real markup: Complianz classes, no ids. Deny is present but hidden. -->
+          <button type="button" class="cmplz-btn cmplz-accept">Accept</button>
+          <button type="button" class="cmplz-btn cmplz-deny" style="display: none">Denegar</button>
+          <button type="button" class="cmplz-btn cmplz-view-preferences">View preferences</button>
         </div>
       </div>
     </div>
@@ -84,9 +86,20 @@
         var grid = document.getElementById('day-grid');
         var revertTimer = null;
 
-        document.getElementById('cmplz-accept').addEventListener('click', function () {
+        var acceptBtn = document.querySelector('.cmplz-accept');
+        acceptBtn.addEventListener('click', function () {
           document.querySelector('#cmplz-cookiebanner-container .cmplz-show').classList.remove('cmplz-show');
         });
+
+        // Complianz renders the banner progressively: the container can carry
+        // cmplz-show before the buttons exist. Reproduces the race that broke a
+        // count()-based lookup against the live site.
+        var acceptDelayMs = F.acceptDelayMs || 0;
+        if (acceptDelayMs > 0) {
+          var acceptParent = acceptBtn.parentNode;
+          acceptBtn.remove();
+          setTimeout(function () { acceptParent.insertBefore(acceptBtn, acceptParent.firstChild); }, acceptDelayMs);
+        }
 
         document.querySelector('.bookly-js-next-step').addEventListener('click', function () {
           setTimeout(function () {

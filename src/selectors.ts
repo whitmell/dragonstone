@@ -41,6 +41,8 @@ export const DAY_CELL = `.${CURRENT_MONTH_CLASS}`;
 export const NEXT_BUTTON = '.bookly-js-next-step';
 export const COOKIE_CONTAINER = '#cmplz-cookiebanner-container';
 export const COOKIE_SHOW_CLASS = 'cmplz-show';
+/** Complianz's own class on the accept button — stable across its themes. */
+export const COOKIE_ACCEPT = '.cmplz-accept';
 
 export function booklyRoot(page: Page): Locator {
   return page.locator(BOOKLY_ROOT).first();
@@ -55,11 +57,28 @@ export async function dismissCookieBanner(page: Page, log: Logger, waitMs: numbe
     log.debug('consent banner not shown, skipping');
     return false;
   }
-  const accept = page.locator(COOKIE_CONTAINER).getByRole('button', { name: /accept|agree|allow/i });
-  if ((await accept.count()) === 0) {
-    throw new SelectorError('Consent banner is shown but no accept button could be found.');
+  // Complianz renders the banner progressively, so the button can lag the
+  // container's cmplz-show class. Wait for it rather than sampling once.
+  const byClass = page.locator(`${COOKIE_CONTAINER} ${COOKIE_ACCEPT}`).first();
+  const byName = page
+    .locator(COOKIE_CONTAINER)
+    .getByRole('button', { name: /^\s*(accept|agree|allow)/i })
+    .first();
+
+  let accept = byClass;
+  try {
+    await byClass.waitFor({ state: 'visible', timeout: 10_000 });
+  } catch {
+    accept = byName;
+    try {
+      await byName.waitFor({ state: 'visible', timeout: 5_000 });
+    } catch {
+      throw new SelectorError(
+        `Consent banner is shown but no accept button could be found (tried "${COOKIE_CONTAINER} ${COOKIE_ACCEPT}" and an accessible-name match).`,
+      );
+    }
   }
-  await accept.first().click();
+  await accept.click();
   if (waitMs > 0) await page.waitForTimeout(waitMs);
   log.info('accepted consent banner');
   return true;
