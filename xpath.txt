@@ -1,0 +1,35 @@
+
+1. Accept cookies
+- IF the following has the class "cmplz-show"
+//*[@id="cmplz-cookiebanner-container"]/div
+
+- THEN click
+//*[@id="cmplz-cookiebanner-container"]/div/div[6]/button[1]
+WAIT 5s
+- ELSE skip
+
+
+2. Select ticket type
+//*[@id="bookly-form-6a6676d893b7e"]/div[2]/div[2]/div[1]/div[1]/div[1]/div/select[2]
+- Choose the option containing "Individual"
+
+3. Select number of tickets = 2
+//*[@id="bookly-form-6a6676e876ea6"]/div[2]/div[2]/div[1]/div[1]/div[3]/div/select[2]
+
+4. Next 
+- Click the button
+//*[@id="bookly-form-6a6676e876ea6"]/div[2]/div[2]/div[2]/div/button
+WAIT 5s
+
+5. Pick the month
+- Click this div
+//*[@id="bookly-form-6a6679833ff86"]/div[4]/div/div[1]/div/div[2]
+
+- Click the div like this that contains a span with the word "Aug"
+<div title="" class="bookly:border-none bookly:focus:border-none bookly:focus:outline-none bookly:leading-normal bookly:px-2 bookly:py-0 bookly:m-0 bookly:text-xl bookly:h-16 bookly:cursor-pointer  bookly:text-white bg-bookly:not-hover bookly:hover:bg-white hover:text-bookly  bookly:shadow-none bookly:hover:opacity-80 bookly:drop-shadow-none bookly:box-border bookly:text-center bookly:flex bookly:items-center bookly:justify-center bookly:focus:outline-hidden bookly:cursor-pointer" style="" disabled="false" role="button" tabindex="0"> <span>Aug</span></div>
+
+6. Examine the days 
+- Look for elements like this
+<div title="" class="bookly:h-10 bookly:leading-4 bookly:shadow-none bookly:flex-1 bookly:py-2 bookly:px-0 bookly:border-none bookly:focus:border-none bookly:focus:outline-none bookly:cursor-pointer  bookly:bg-white text-bookly hover:text-bookly bookly-calendar-current-month-mark bookly:shadow-none bookly:hover:opacity-80 bookly:drop-shadow-none bookly:box-border bookly:text-center bookly:flex bookly:items-center bookly:justify-center bookly:focus:outline-hidden bookly:cursor-pointer" style="" disabled="false" role="button" tabindex="0"> <span> <span class="bookly:text-sm">4</span></span></div>
+- Look for those with interal spans containing 14, 15, or 16
+- If any do not contain the class "pointer-events-none", alert me
