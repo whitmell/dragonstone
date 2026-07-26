@@ -69,32 +69,44 @@ Measured over September 2026 (30 cells):
 
 ### 5. ⚠ The calendar reverts the selected month — the central hazard
 
-The calendar opens on **Sep 2026**, not the current month (Jul) and not Aug. Selecting "Aug" from the picker and polling every 400 ms produced:
+The calendar opens on **Sep 2026**, not the current month (Jul) and not Aug. Selecting a month with no bookable slots displays it for roughly three seconds and then snaps back to the first month that does have slots.
 
-| t (ms) | Header | Cell count | Open days |
-|---|---|---|---|
-| 0 | `2026` | 30 | 1–20, 26, 27 |
-| 400 – 2800 | **`Aug 2026`** | 30 | 1–20, 26, 27 |
-| 3200+ | **`Sep 2026`** | 30 | 1–20, 26, 27 |
+Confirmed with real Playwright clicks against the live site (8 s hold, 2026-07-26):
 
-Two things happened: the header displayed `Aug 2026` for roughly three seconds and then snapped back to `Sep 2026`, and **the day grid never changed at all**. August 2026 has 31 days; the grid had 30 throughout. It was September's grid the whole time.
+| Month | Result | Cells | Expected | Open days |
+|---|---|---|---|---|
+| **Aug** | **reverted after 2834 ms** → Sep | — | — | none |
+| **Sep** | held past 6.7 s | 30 | 30 ✓ | 22 days, incl. 14, 15, 16 |
+| **Oct** | held past 6.7 s | 31 | 31 ✓ | 3, 4, 10, 11, 12, 17, 18, 24, 25, 31 |
+| **Nov** | held past 6.7 s | 30 | 30 ✓ | 1 only |
 
-**Why this dominates the design.** An implementation that clicks "Aug", waits a second or two, confirms the header says `Aug 2026`, and reads the grid would report **September's availability as August's**. September 14, 15 and 16 are open, so it would fire a false `Tickets available: Aug 14, 15, 16` alert on every single poll, forever. That is the exact failure this application exists to avoid.
+Months that *do* have slots hold indefinitely and return their own grid with the correct day count and visibly different availability (October's open days are all weekends; November is down to a single day). So the revert is a reliable signal meaning **"this month has no bookable slots"**, not a malfunction.
 
-The plan therefore requires a **month-lock protocol** (Task 5) with four independent defences:
+> **Correction to an earlier draft of this document.** It previously claimed "the day grid never changes" during a revert. That was wrong — an artifact of probing with synthetic `dispatchEvent` clicks, which update the header but never trigger Bookly's data reload. With real clicks the grid updates correctly. The revert finding itself stands and was re-confirmed; the stale-grid claim was a measurement error.
 
-1. **Count check** — the grid must contain exactly `daysInMonth(month, year)` cells. Aug 2026 = 31; the observed 30 fails immediately. *(This is why `year` is a required config field.)*
-2. **Hold** — the header must read the target month continuously for `monthLockHoldMs` (default 5000 ms, comfortably past the observed ~3000 ms revert).
-3. **Read-verify-read** — re-read the header *after* extracting the grid; if it changed during extraction, discard the read.
-4. **Enabled check** — refuse to click a month entry that lacks `role="button"`.
+**Why this dominates the design.** An implementation that clicks "Aug", waits a second or two, confirms the header says `Aug 2026`, and reads the grid could report **another month's availability as August's**. September 14, 15 and 16 are open, so it would fire a false `Tickets available: Aug 14, 15, 16` alert on every single poll, forever. That is the exact failure this application exists to avoid.
 
-Any of these failing raises an error, which is counted as a failure and alerted on — never reported as "no dates available".
+The **month-lock protocol** (Task 5) therefore applies five independent defences:
 
-**Probable interpretation, to be confirmed in Task 8:** August 2026 has no bookable slots at all, so the widget bounces back to the first month that does. This is consistent with it opening on September. Residual uncertainty: the probe used synthetic pointer events rather than a real mouse, so Task 8 must confirm with a headed browser before you trust a persistent "August unavailable" result.
+1. **Enabled check** — refuse to click a month entry that lacks `role="button"`.
+2. **Settle** — wait up to `monthSettleMs` for the calendar to actually apply the clicked month, so a slow render is not mistaken for an instant revert. If the header settles on a *different* month that is a revert; if it never becomes a month view at all (still the year view) that is **breakage and is raised**, because a click that silently stopped working must not masquerade as a sold-out month.
+3. **Hold** — the header must then read the target month continuously for `monthLockHoldMs`.
+4. **Read-verify-read** — re-read the header *after* extracting the grid; if it changed, discard the read.
+5. **Count check** — the grid must contain exactly `daysInMonth(month, year)` cells. *(This is why `year` is a required config field.)*
+
+**Reverts are a normal outcome, not an error.** A revert or a disabled month means "no availability that month". `scrapeAvailability` returns `{ kind: 'month-not-open', reason, detail }` rather than throwing; the runner logs it at info, counts the poll as successful, and sends no notification. Only genuine breakage (missing selectors, timeouts, unparseable or wrong-sized grids) counts as a failure and alerts. Modelling this as an error would have alerted every few polls for as long as the target month stayed sold out.
+
+Because `holdMonth` bails the instant the header diverges, a "no availability" poll finishes at the revert (~3 s) rather than running out the full hold window.
+
+**Timing defaults.** Measured revert ≈ 2.8–3.2 s; months with slots held past 6.7 s. Defaults are `monthSettleMs` 8000 and `monthLockHoldMs` 8000 — clear of both, and irrelevant against a 15-minute poll interval.
 
 ### 6. Consent banner
 
 `#cmplz-cookiebanner-container` itself has **no** classes; its child div carries `cmplz-cookiebanner … cmplz-show` — exactly as `xpath.txt` describes. The banner is positioned bottom-right and overlaps the form's lower-right corner, so it can cover the NEXT button. Dismissal is genuinely required, not optional.
+
+The accept control is `<button class="cmplz-btn cmplz-accept">Accept</button>` — **use the `cmplz-accept` class**, which is Complianz's own stable hook. The banner also contains a hidden `.cmplz-deny` ("Denegar"), a `.cmplz-view-preferences`, and a `div.cmplz-close[role="button"]`.
+
+**Complianz renders the banner progressively:** the container can carry `cmplz-show` before the buttons exist. A lookup that samples once (`count() === 0`) loses that race and fails on the live site — this actually happened. Wait for the button rather than sampling. `tests/fixtures/bookly-page.html` reproduces the delayed render via `acceptDelayMs`.
 
 ---
 
