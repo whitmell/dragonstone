@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Bookly fixture</title>
+  </head>
+  <body>
+    <!-- Consent banner: the SHOW class sits on the CHILD div, as measured. -->
+    <div id="cmplz-cookiebanner-container">
+      <div class="cmplz-cookiebanner banner-1 optin cmplz-bottom-right cmplz-show">
+        <div class="title">Cookie Policy</div>
+        <div class="body">Some text.</div>
+        <div class="categories"></div>
+        <div class="details"></div>
+        <div class="spacer"></div>
+        <div class="buttons">
+          <button type="button" id="cmplz-accept">Accept</button>
+          <button type="button" id="cmplz-prefs">View preferences</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="bookly-form-abc123def4567" class="bookly-form" data-form_id="abc123def4567" aria-live="polite">
+      <div id="screen-form">
+        <label>Reservation type</label>
+        <!-- Hidden decoy: matches "individual" but must NOT be chosen. -->
+        <select id="bookly-rnd-decoy1" style="display: none">
+          <option>Select a reservation type</option>
+          <option>Reserva individual</option>
+        </select>
+        <select id="type-visible">
+          <option value="">Select reservation type</option>
+          <option value="i">Individual (1–10 people)</option>
+          <option value="g">Group (11–20 people)</option>
+        </select>
+
+        <label>People</label>
+        <!-- Hidden decoy: all-numeric but must NOT be chosen. -->
+        <select id="bookly-rnd-decoy2" style="display: none">
+          <option>1</option><option>2</option><option>3</option><option>40</option>
+        </select>
+        <select id="qty-visible">
+          <option>1</option><option>2</option><option>3</option><option>4</option><option>10</option>
+        </select>
+
+        <button type="button" class="bookly-right bookly-js-mobile-next-step" style="display: none">Next</button>
+        <button type="button" class="bookly-next-step bookly-js-next-step bookly-btn">NEXT</button>
+      </div>
+
+      <div id="screen-calendar" style="display: none">
+        <div class="bookly:input-wrap bookly-slot-calendar bookly-js-slot-calendar">
+          <div class="bookly-calendar-controls-mark">
+            <div class="bookly-calendar-left-button-mark" role="button" tabindex="0" disabled="false"></div>
+            <div class="bookly-calendar-middle-button-mark" role="button" tabindex="0" disabled="false">
+              <span>Sep 2026</span>
+            </div>
+            <div class="bookly-calendar-right-button-mark" role="button" tabindex="0" disabled="false"></div>
+          </div>
+          <div id="month-picker" style="display: none"></div>
+          <div id="day-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        // Real site uses Tailwind classes with a "bookly:" prefix — kept verbatim.
+        var BTN = 'bookly:h-10 bookly:flex bookly:items-center bookly:cursor-pointer';
+
+        // Test-injected configuration (see page.addInitScript in the tests).
+        var F = window.__FIXTURE__ || {};
+        var availableDays = new Set(F.availableDays || []);
+        var enabledMonths = new Set(F.enabledMonths || MONTHS);
+        var startMonth    = F.startMonth || 'Sep';
+        var year          = F.year || 2026;
+        var nextDelayMs   = F.nextDelayMs || 0;
+        // Reproduces the live widget snapping back to another month.
+        var revertToMonth = F.revertToMonth || null;
+        var revertAfterMs = F.revertAfterMs || 3000;
+
+        var toggle = document.querySelector('.bookly-calendar-middle-button-mark');
+        var picker = document.getElementById('month-picker');
+        var grid = document.getElementById('day-grid');
+        var revertTimer = null;
+
+        document.getElementById('cmplz-accept').addEventListener('click', function () {
+          document.querySelector('#cmplz-cookiebanner-container .cmplz-show').classList.remove('cmplz-show');
+        });
+
+        document.querySelector('.bookly-js-next-step').addEventListener('click', function () {
+          setTimeout(function () {
+            document.getElementById('screen-form').style.display = 'none';
+            document.getElementById('screen-calendar').style.display = 'block';
+          }, nextDelayMs);
+        });
+
+        toggle.addEventListener('click', function () {
+          picker.style.display = 'block';
+          toggle.innerHTML = '<span>' + year + '</span>';
+        });
+
+        MONTHS.forEach(function (m) {
+          var enabled = enabledMonths.has(m);
+          var d = document.createElement('div');
+          d.className = BTN + (enabled ? '' : ' pointer-events-none');
+          d.setAttribute('disabled', enabled ? 'false' : 'true');
+          // Measured convention: disabled entries carry NO role attribute.
+          if (enabled) {
+            d.setAttribute('role', 'button');
+            d.setAttribute('tabindex', '0');
+            d.addEventListener('click', function () {
+              picker.style.display = 'none';
+              renderMonth(m);
+              if (revertToMonth && m !== revertToMonth) {
+                clearTimeout(revertTimer);
+                revertTimer = setTimeout(function () { renderMonth(revertToMonth); }, revertAfterMs);
+              }
+            });
+          }
+          d.innerHTML = '<span>' + m + '</span>';
+          picker.appendChild(d);
+        });
+
+        function daysIn(abbrev) {
+          return new Date(year, MONTHS.indexOf(abbrev) + 1, 0).getDate();
+        }
+
+        function dayCell(day, currentMonth, isAvailable) {
+          var el = document.createElement('div');
+          el.className =
+            BTN +
+            (currentMonth ? ' bookly-calendar-current-month-mark' : '') +
+            (isAvailable ? '' : ' pointer-events-none');
+          el.setAttribute('disabled', isAvailable ? 'false' : 'true');
+          if (isAvailable) {
+            el.setAttribute('role', 'button');
+            el.setAttribute('tabindex', '0');
+          }
+          el.innerHTML = '<span><span class="bookly:text-sm">' + day + '</span></span>';
+          return el;
+        }
+
+        function renderMonth(abbrev) {
+          toggle.innerHTML = '<span>' + abbrev + ' ' + year + '</span>';
+          grid.innerHTML = '';
+          // Trailing days of the previous month carry no current-month marker.
+          [29, 30].forEach(function (d) { grid.appendChild(dayCell(d, false, false)); });
+          var n = daysIn(abbrev);
+          for (var d = 1; d <= n; d += 1) {
+            grid.appendChild(dayCell(d, true, availableDays.has(d)));
+          }
+        }
+
+        renderMonth(startMonth);
+      })();
+    </script>
+  </body>
+</html>
